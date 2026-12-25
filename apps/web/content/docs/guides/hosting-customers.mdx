@@ -1,0 +1,101 @@
+---
+title: Host other people's apps
+description: Set up one Kovalio server for several customers, with their projects kept apart from each other and from the server.
+---
+
+By default Kovalio trusts everyone who can edit a project with the whole machine: a project can mount any
+folder, publish any port, and use all the memory. That is right for your own apps and wrong for a customer's.
+**Shared hosting mode** closes those doors.
+
+## Prepare the server
+
+1. Allow only ports 22, 80 and 443 in your **provider's** firewall (plus the mail ports if you host mail).
+   A firewall on the server itself, such as `ufw`, does not cover ports that Docker publishes.
+2. Point your dashboard's domain at the server, then [install Kovalio](/docs/getting-started/installation) with that domain.
+3. Turn on shared hosting **before** you give a customer access. Add this line to
+   `~/.kovalio/compose/.env`, then run `kovalio up` again. The setting survives updates.
+
+   ```bash
+   KOVALIO_SHARED_HOSTING=true
+   ```
+
+4. From a copy of the Kovalio repository on the server, run `sudo bash scripts/harden-host.sh`. It keeps
+   apps away from your provider's credentials service, limits SSH to keys, and turns on automatic security
+   updates. Install your SSH key first.
+
+## Add a customer
+
+Create a project for the customer, then invite them with the **Restricted** role and `read` and `write` access
+to that project only. Members and admins can see and change everything in the workspace, so do not use those
+roles for customers.
+
+```json title="customer.json"
+{
+  "email": "customer@example.com",
+  "role": "restricted",
+  "delivery": "link",
+  "grants": [
+    { "resourceType": "project", "resourceId": "proj_…", "permissions": ["read", "write"] }
+  ]
+}
+```
+
+```bash
+kovalio access invitations create customer.json
+```
+
+Send the customer `https://<your dashboard>/accept-invite/<id>`, using the `id` in the result. To let Kovalio email it instead, set up SMTP under
+**Settings → Email** and leave out `delivery`.
+
+Customers get a workspace of their own as well. They find your project after switching to your workspace at
+the bottom of the sidebar.
+
+## What changes for projects
+
+| | With shared hosting on |
+| --- | --- |
+| Storage | Project volumes only. Folders on the server and other projects' volumes are refused. |
+| Ports | Reached through a domain. Publishing on a public interface is refused. |
+| Runtime | Containers only. Nothing runs directly on the server. |
+| Memory and CPU | Each container gets at most half the memory and all but one CPU. |
+| New releases | Watched for 15 seconds. If the app keeps crashing, the deployment fails. A single app goes back to its previous release; a Compose service needs a new deployment or a rollback. |
+| Connections | Server connections, backup destinations and rewrites cannot point at the private network. |
+
+Optional settings, in the same `.env` file:
+
+| Setting | Effect |
+| --- | --- |
+| `KOVALIO_TRUSTED_PROJECTS` | Project IDs, separated by commas, that skip these limits. Use it for your own apps. |
+| `KOVALIO_MAX_CONTAINER_MEMORY_MB` | Memory ceiling per container. `0` removes it. |
+| `KOVALIO_MAX_CONTAINER_CPUS` | CPU ceiling per container. `0` removes it. |
+| `KOVALIO_CONTAINER_PIDS_LIMIT` | Process ceiling per container (4096 by default). |
+
+## What Kovalio does not do
+
+- **Billing and plans.** Self-hosted Kovalio does not charge customers or enforce a plan. Someone with write
+  access can change their project's own limits, up to the ceiling above.
+- **Disk quotas.** A project can fill the disk. Watch free space.
+- **Separate machines.** Customers share one operating system kernel. Give a customer who needs stronger
+  separation a server of their own.
+
+Set up [off-server backups](/docs/guides/backups-restore) before your first customer arrives.
+
+## Back up the panel itself
+
+Backup policies cover your customers' data. They do not cover the panel: accounts, projects, saved values, keys
+and certificates. From a copy of the Kovalio repository on the server, run this every day and copy the file to
+another machine:
+
+```bash
+sudo bash scripts/backup-panel.sh backup /root/panel-backups /root/panel-passphrase
+```
+
+The second path is a file that holds a passphrase you choose. Keep a copy of it away from this server: without it
+the backup cannot be opened. To restore, install Kovalio, then run:
+
+```bash
+sudo bash scripts/backup-panel.sh restore /root/panel-backups/<file> /root/panel-passphrase
+```
+
+Restoring brings back the panel, not the running apps. On a new server, redeploy the projects and restore their
+data from your backup policies.

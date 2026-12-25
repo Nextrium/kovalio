@@ -92,6 +92,32 @@ git -C "$SRC_DIR" checkout "$REF"
 # Fast-forward a branch to the remote tip; a pinned tag/sha stays put.
 git -C "$SRC_DIR" pull --ff-only origin "$REF" 2>/dev/null || info "(pinned ref — not fast-forwarding)"
 
+# Kovalio fork: the build compiles the Actions runner, which needs Go. Use the
+# system's, or a private copy of the version the source declares.
+if ! command -v go >/dev/null 2>&1; then
+  GO_ROOT="$KOVALIO_HOME/go"
+  GO_VERSION="$(sed -n 's/^toolchain go//p' "$SRC_DIR/packages/actions-runner/go.mod")"
+  [ -n "$GO_VERSION" ] || GO_VERSION="$(sed -n 's/^go //p' "$SRC_DIR/packages/actions-runner/go.mod")"
+  case "$GO_VERSION" in *.*.*) ;; *) GO_VERSION="$GO_VERSION.0" ;; esac
+  if [ "$("$GO_ROOT/bin/go" env GOVERSION 2>/dev/null)" != "go$GO_VERSION" ]; then
+    case "$(uname -m)" in
+      x86_64|amd64) GO_ARCH=amd64 ;;
+      aarch64|arm64) GO_ARCH=arm64 ;;
+      *) err "Go is required to build Kovalio on $(uname -m). Install it from https://go.dev/dl/ and re-run."; exit 1 ;;
+    esac
+    GO_FILE="go$GO_VERSION.$(uname -s | tr '[:upper:]' '[:lower:]')-$GO_ARCH.tar.gz"
+    info "Installing Go $GO_VERSION (used only for this build)…"
+    curl -fsSL --retry 5 --retry-all-errors "https://dl.google.com/go/$GO_FILE" -o "$KOVALIO_HOME/$GO_FILE"
+    GO_SUM="$(curl -fsSL --retry 5 --retry-all-errors "https://dl.google.com/go/$GO_FILE.sha256")"
+    GO_GOT="$( (sha256sum "$KOVALIO_HOME/$GO_FILE" 2>/dev/null || shasum -a 256 "$KOVALIO_HOME/$GO_FILE") | cut -d' ' -f1)"
+    [ -n "$GO_SUM" ] && [ "$GO_SUM" = "$GO_GOT" ] || { rm -f "$KOVALIO_HOME/$GO_FILE"; err "The Go download is damaged. Re-run to try again."; exit 1; }
+    rm -rf "$GO_ROOT"
+    tar -xzf "$KOVALIO_HOME/$GO_FILE" -C "$KOVALIO_HOME"
+    rm -f "$KOVALIO_HOME/$GO_FILE"
+  fi
+  export PATH="$GO_ROOT/bin:$PATH"
+fi
+
 # 4. Build the CLI like `bun dev` (tsup + bundled server, then the dashboard).
 info "Installing workspace dependencies (bun install)…"
 ( cd "$SRC_DIR" && bun install )
@@ -113,7 +139,7 @@ BIN="${BUN_INSTALL:-$HOME/.bun}/bin"
 [ -d "$BIN" ] || BIN="$HOME/.local/bin"
 mkdir -p "$BIN"
 rm -f "$BIN/kovalio-dev"
-printf '#!/bin/sh\nexport KOVALIO_HOME="%s"\nexport KOVALIO_DASHBOARD_DIR="%s"\nexec "%s" "%s" "$@"\n' \
+printf '#!/bin/sh\nexport KOVALIO_HOME="%s"\nexport PATH="$KOVALIO_HOME/go/bin:$PATH"\nexport KOVALIO_DASHBOARD_DIR="%s"\nexec "%s" "%s" "$@"\n' \
   "$KOVALIO_HOME" "$DASH" "$BUN_PATH" "$ENTRY" > "$BIN/kovalio-dev"
 chmod +x "$BIN/kovalio-dev"
 
