@@ -15,6 +15,7 @@
 
 import type Dockerode from "dockerode";
 
+import { reportCaughtError as observeCaughtError } from "@repo/core/diagnostics";
 import type { CommandExecutor } from "../../../types";
 import { isHostChannelUnavailableError, isRuntimeNotFoundError } from "../../errors";
 import { LocalExecutor } from "../../local-executor";
@@ -34,7 +35,10 @@ async function isComposeLocal(executor: CommandExecutor): Promise<boolean> {
     await executor.exec("true");
     return false;
   } catch (err) {
-    return isHostChannelUnavailableError(err);
+    if (isHostChannelUnavailableError(err)) return true;
+    // Any other failure: not provably this box, so the caller keeps its CLI-based path.
+    observeCaughtError(err, "adapters/system/proxy/import/compose-edge-inventory");
+    return false;
   }
 }
 
