@@ -89,6 +89,9 @@ const server = serve({ fetch: app.fetch, port, ...(hostname ? { hostname } : {})
 // screaming log line every restart.
 void (async () => {
   if (env.DEPLOY_MODE === "desktop") return;
+  // Kovalio fork: zeroAuthAllowed() refuses every request in these cases, and a new
+  // install has no stored mode yet, so the alarm fired on every healthy boot.
+  if (!env.KOVALIO_ALLOW_ZERO_AUTH || env.KOVALIO_REQUIRE_AUTH || env.KOVALIO_PUBLIC_URL) return;
   if ((await getAuthMode()) !== "none") return;
   errorDiagnostics.error("api/server", "");
   errorDiagnostics.error("api/server", "!!! ZERO-AUTH ENABLED — anyone reaching this instance can act as admin.");

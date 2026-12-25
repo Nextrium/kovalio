@@ -248,6 +248,12 @@ export function createAuthorization(deps: AuthorizationDependencies) {
       }
     }
 
+    // Kovalio fork: anyone in the organization may ask for these lists; each one returns
+    // only what the caller can read. Refusing them left a customer with a grant on their
+    // own project unable to see it in the dashboard.
+    if (input.resourceId === "*" && input.action === "read" && input.scope === "list" &&
+        (input.resourceType === "project" || input.resourceType === "deployment")) return true;
+
     if (input.resourceId === "*") {
       const grant = await source.findForResource(
         organizationId,

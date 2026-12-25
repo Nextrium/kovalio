@@ -61,7 +61,7 @@ export async function createSource(c: Context) {
 }
 
 export async function testSource(c: Context) {
-  return c.json(await sources.testMigrationSource(await c.req.json<MigrationSourceInput>()));
+  return c.json(await sources.testMigrationSource(getRequestContext(c), await c.req.json<MigrationSourceInput>()));
 }
 
 export async function deleteSource(c: Context) {

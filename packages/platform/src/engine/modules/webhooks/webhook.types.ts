@@ -15,6 +15,8 @@ export interface WebhookVerifyResult {
   valid: boolean;
   /** Verification provenance, set internally after checking the App signature. */
   githubApp?: boolean;
+  /** Kovalio fork: organizations the matched secret speaks for; absent = the instance itself. */
+  organizationIds?: string[];
   error?: string;
 }
 

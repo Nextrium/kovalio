@@ -4,6 +4,8 @@
  */
 
 import crypto from "node:crypto";
+import { sharedHostingEnabled } from "@repo/adapters";
+import { assertPublicUrl } from "../../lib/ssrf-guard";
 import { GitHubApiError } from "./github.error";
 
 export class GitHubAppApiError extends GitHubApiError {
@@ -57,7 +59,12 @@ export async function githubAppFetch<T = unknown>(
   path: string,
   options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const response = await fetch(apiUrl(credentials.apiBaseUrl, path), {
+  const url = apiUrl(credentials.apiBaseUrl, path);
+  // Kovalio fork: on a shared server a custom API origin must not reach the private network.
+  const shared = sharedHostingEnabled();
+  if (shared) await assertPublicUrl(url);
+  const response = await fetch(url, {
+    ...(shared ? { redirect: "error" as const } : {}),
     method: options.method ?? "GET",
     headers: {
       Authorization: `Bearer ${generateGitHubAppJwt(credentials)}`,

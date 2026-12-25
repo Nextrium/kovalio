@@ -38,6 +38,7 @@ import { ensureLocalServer, localServerHostChannel } from "../../lib/startup/sel
 import { encryptSecretField } from "../../lib/credential-encryption";
 import { audit, operationAuditContext } from "../../lib/audit-emitter";
 import { assertSelfHosted, assertServerExecution, assertNativeSshSettings } from "./server-access";
+import { assertServerConnectionAllowed } from "../../lib/control-plane-host";
 import {
   serverContainerCollection,
   serverContainerResources,
@@ -267,6 +268,7 @@ async function createServer(ctx: ExecutionContext, body: CreateServerInput) {
   }
 
   assertNativeSshSettings(body);
+  await assertServerConnectionAllowed(ctx, body); // Kovalio fork
   const server = await repos.server.create({
     organizationId: ctx.organizationId,
     name: body.name?.trim() || null,
@@ -376,6 +378,7 @@ async function updateServer(ctx: ExecutionContext, id: string, body: UpdateServe
 
   if (LOCAL_ROW_READONLY_FIELDS.some((field) => body[field] !== undefined))
     assertNativeSshSettings({ ...existing, ...body });
+    await assertServerConnectionAllowed(ctx, { ...existing, ...body }); // Kovalio fork
   if (LOCAL_ROW_READONLY_FIELDS.some((field) => body[field] !== undefined))
     validateConnectionOptions({
       ...existing,

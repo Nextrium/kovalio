@@ -1,4 +1,5 @@
 import { ValidationError, isValidCustomHostname, normalizeCustomHostname } from "@repo/core";
+import { assertHostnameNotReserved } from "./reserved-hostname";
 
 /**
  * Shape gate for a CLIENT-AUTHORED custom hostname — the one place the write
@@ -97,6 +98,7 @@ export function assertValidCustomDomains(
   );
   for (const { raw, hostname } of customHostnameEntries(carriers)) {
     if (known.has(hostname)) continue;
+    assertHostnameNotReserved(hostname); // Kovalio fork
     assertValidCustomDomain(raw);
   }
 }

@@ -12,6 +12,7 @@
  * dropped upstream in the parser and never reaches here.
  */
 
+import { sharedHostingEnabled } from "../runtime/shared-hosting";
 import { isLoopbackHost, type RoutingConfig } from "@repo/core";
 import type { RouteProxyLocation, RouteRedirect, RouteHeaderRule } from "../types";
 
@@ -427,6 +428,13 @@ export function compileVercelRouting(
         out.skipped.push(
           `rewrite ${rewrite.source} → ${rewrite.destination} (destination references a wildcard the source does not capture, or smuggles a variable into the host)`,
         );
+        continue;
+      }
+      // Kovalio fork: link-local is the provider's metadata service, never an app; on a
+      // shared server no private address belongs to the project. See shared-hosting.ts.
+      if (/^https?:\/\/(169\.254\.|\[fe80:)/i.test(target.targetUrl) ||
+          (sharedHostingEnabled() && isPrivateOrigin(target.targetUrl))) {
+        out.skipped.push(`rewrite ${rewrite.source} (private network destination)`);
         continue;
       }
       // Only a genuinely third-party origin gets its own Host + SNI. A private/loopback

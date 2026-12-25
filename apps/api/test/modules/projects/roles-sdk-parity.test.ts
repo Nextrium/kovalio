@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { repos } from "@repo/db";
 import { seedOwner } from "../jobs/_harness";
@@ -12,6 +12,8 @@ import { buildConfigSnapshot } from "@repo/platform/engine/modules/deployments/b
 import { projectRoutes } from "../../../src/modules/projects/project.routes";
 import { healthRoutes } from "../../../src/modules/health/health.routes";
 import { handleApiError } from "../../../src/middleware/error-handler";
+// Kovalio fork: act as the organization that owns the box.
+vi.mock("@repo/platform/engine/lib/control-plane-host", () => import("../../helpers/owns-control-plane-host"));
 
 const app = new Hono()
   .onError(handleApiError)

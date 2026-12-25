@@ -11,6 +11,7 @@
  * Lifecycle (up/stop/update/status) routes here when ~/.kovalio/install-method
  * is "compose"; otherwise the bare service backend handles it.
  */
+import { defaultBindAddr } from "./bind-default";
 import { reportCaughtError as observeCaughtError } from "@repo/core/diagnostics";
 import { reportCliMessage } from "./output";
 import { spawn, spawnSync } from "node:child_process";
@@ -2681,7 +2682,7 @@ export function resolveEnvConfig(
   //     compose loopback default (${KOVALIO_BIND_ADDR:-127.0.0.1}) applies and the
   //     ports never touch a public interface. The host-net edge still fronts any
   //     domains over loopback, so a domain-fronted box can also pin 127.0.0.1.
-  const bindAddr = keepConfig(prev, "KOVALIO_BIND_ADDR") ?? (publicUrl ? "0.0.0.0" : undefined);
+  const bindAddr = keepConfig(prev, "KOVALIO_BIND_ADDR") ?? defaultBindAddr(publicUrl, prev.KOVALIO_PUBLIC_URL); // Kovalio fork
   return {
     apiPort: keepConfig(prev, "API_PORT", opts.apiPort) ?? String(DEFAULT_API_PORT),
     dashPort: keepConfig(prev, "DASHBOARD_PORT", opts.dashboardPort) ?? String(DEFAULT_DASHBOARD_PORT),

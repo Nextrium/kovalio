@@ -16,7 +16,7 @@ export interface DeploymentResourceDependencies {
   controls?: ResourceServices<typeof DeploymentControlSchemas>;
   ssl?: ScopedServices<typeof DeploymentSslSchemas>;
   get(id: string, organizationId: string): Promise<StoredDeployment>;
-  list(organizationId: string, input: ListDeploymentsInput): Promise<Omit<DeploymentPage, "data"> & { rows: StoredDeployment[] }>;
+  list(organizationId: string, input: ListDeploymentsInput, ctx?: ExecutionContext): Promise<Omit<DeploymentPage, "data"> & { rows: StoredDeployment[] }>;
   logs(id: string, organizationId: string, tail?: number): Promise<LogEntry[]>;
   buildStatus(id: string): Promise<DeploymentBuildStatus>;
   reconcile(id: string): void;
@@ -65,7 +65,7 @@ export function createDeploymentResourceOperations(deps: DeploymentDependencies)
       const input = parseInput(ListDeploymentsSchema, value);
       const context = await deps.authorization.authorize(ctx, { resourceType: "deployment", resourceId: "*", action: "read", scope: "list" });
       if (input.projectId) await deps.authorization.authorize(context, { resourceType: "project", resourceId: input.projectId, action: "read" });
-      const result = await resources().list(context.organizationId, input);
+      const result = await resources().list(context.organizationId, input, context); // Kovalio fork: filtered by caller
       return { context, data: {
         data: result.rows.map(deps.present), total: result.total, page: result.page, perPage: result.perPage,
         ...(result.summary ? { summary: result.summary } : {}),

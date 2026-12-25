@@ -213,6 +213,10 @@ import {
   describeResourceLimits,
   inspectResourceLimits,
 } from "./resource-limits";
+import { containerPidsLimit } from "./container-pids-limit";
+import { withSharedHostingCeiling } from "./shared-hosting-limits";
+import { assertNoEscapingSymlinks } from "./static-symlinks";
+import { assertBindsAllowed, assertNamespacesAllowed, assertPortsAllowed, assertReplaceAllowed, isRestrictedProject } from "./shared-hosting";
 import {
   type DockerConnectionOptions as DockerTransportOptions,
   type DockerTransport,
@@ -2988,6 +2992,7 @@ export class DockerRuntime implements RuntimeAdapter {
         }
       }
       await this.pruneBuildFilesFromDocRoot(config, hostOutDir, sshExecutor ?? null, log);
+      await assertNoEscapingSymlinks(hostOutDir, sshExecutor ?? null); // Kovalio fork
       log.log(`Static files ready at ${hostOutDir}\n`);
     } finally {
       // Files are on the host now; the builder image is dead weight. Best-effort —
@@ -3870,16 +3875,35 @@ export class DockerRuntime implements RuntimeAdapter {
   }
 
   protected async deploymentVolumeBinds(config: DeployConfig): Promise<string[]> {
-    return scopeVolumeBinds(
+    const binds = scopeVolumeBinds(
       config.slug || config.runtimeName || config.projectId,
       config.volumes ?? [],
       true,
     );
+    await assertBindsAllowed(this.docker, config.projectId, binds); // Kovalio fork
+    return binds;
   }
 
   /** Resolve service mounts before stopping the existing workload. */
-  protected async serviceVolumeBinds(config: MultiServiceDeployConfig): Promise<string[]> {
-    return scopeVolumeBinds(config.slug, config.volumes, config.namespaceVolumes);
+  protected async serviceVolumeBinds(
+    config: Pick<MultiServiceDeployConfig, "projectId" | "slug" | "volumes" | "namespaceVolumes">,
+  ): Promise<string[]> {
+    const binds = scopeVolumeBinds(config.slug, config.volumes, config.namespaceVolumes);
+    await assertBindsAllowed(this.docker, config.projectId, binds); // Kovalio fork
+    return binds;
+  }
+
+  /**
+   * Kovalio fork: the shared-hosting limits deployService() enforces, for a caller that
+   * is about to stop the running workload. A refused setting must not cost an outage.
+   */
+  async assertServiceAllowed(
+    config: Pick<MultiServiceDeployConfig, "projectId" | "slug" | "volumes" | "namespaceVolumes" | "ports" | "namespaces">,
+  ): Promise<void> {
+    if (!isRestrictedProject(config.projectId)) return;
+    assertPortsAllowed(config.projectId, parsePortBindings(config.ports).portBindings);
+    await assertNamespacesAllowed(this.docker, config.projectId, config.namespaces);
+    await this.serviceVolumeBinds(config);
   }
 
   /** A managed host can narrow container operations to its project. Local and
@@ -3964,7 +3988,7 @@ export class DockerRuntime implements RuntimeAdapter {
     // anywhere saying a limit had been applied.
     log({
       timestamp: new Date().toISOString(),
-      message: `Resource limits: ${describeResourceLimits(config.resources)}\n`,
+      message: `Resource limits: ${describeResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources))}\n`,
       level: "info",
     });
 
@@ -4030,7 +4054,8 @@ export class DockerRuntime implements RuntimeAdapter {
         ...(networkId ? { NetworkMode: networkId } : {}),
         // Omitted entirely when the project has no cap (self-hosted default) —
         // see dockerResourceLimits. Never substitute a tier here.
-        ...dockerResourceLimits(config.resources),
+        ...dockerResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources)),
+        ...containerPidsLimit(), // Kovalio fork
         // Publish on the LOOPBACK interface only — the edge (host process, or a
         // host-net OpenResty container) reaches it at 127.0.0.1:<hostPort>, and
         // it never faces the network. Binding 0.0.0.0 here would expose every
@@ -4133,7 +4158,7 @@ export class DockerRuntime implements RuntimeAdapter {
     }
     log({
       timestamp: new Date().toISOString(),
-      message: `Resource limits: ${describeResourceLimits(config.resources)}\n`,
+      message: `Resource limits: ${describeResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources))}\n`,
       level: "info",
     });
 
@@ -4175,7 +4200,8 @@ export class DockerRuntime implements RuntimeAdapter {
           LogConfig: DEFAULT_CONTAINER_LOG_CONFIG,
           Binds: binds,
           ...(networkId ? { NetworkMode: networkId } : {}),
-          ...dockerResourceLimits(config.resources),
+          ...dockerResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources)),
+          ...containerPidsLimit(), // Kovalio fork
         },
       });
 
@@ -4280,7 +4306,8 @@ export class DockerRuntime implements RuntimeAdapter {
           HostConfig: {
             Binds: scopedBinds.length > 0 ? scopedBinds : undefined,
             ...(networkId ? { NetworkMode: networkId } : {}),
-            ...dockerResourceLimits(config.resources),
+            ...dockerResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources)),
+            ...containerPidsLimit(), // Kovalio fork
             LogConfig: DEFAULT_CONTAINER_LOG_CONFIG,
           },
           abortSignal: deadline.signal,
@@ -6125,6 +6152,9 @@ export class DockerRuntime implements RuntimeAdapter {
     const ownsProjectEndpoint = ownsNetworkEndpoint(sharedNetwork);
     const sharedPid = config.namespaces?.pid;
     const { exposedPorts, portBindings } = parsePortBindings(config.ports);
+    // Kovalio fork: shared-hosting limits. See shared-hosting.ts.
+    assertPortsAllowed(config.projectId, portBindings);
+    await assertNamespacesAllowed(this.docker, config.projectId, config.namespaces);
     if (!config.namespaceVolumes) {
       await this.assertNoForeignNamedVolumeCollision(config);
     }
@@ -6179,6 +6209,7 @@ export class DockerRuntime implements RuntimeAdapter {
     try {
       const existing = this.docker.getContainer(containerName);
       await this.assertContainerAccess(containerName);
+      if (isRestrictedProject(config.projectId)) assertReplaceAllowed(config.projectId, await existing.inspect()); // Kovalio fork
       await gracefulStopBeforeRemoval(existing);
       await existing.remove({ force: true });
     } catch (error) {
@@ -6203,7 +6234,7 @@ export class DockerRuntime implements RuntimeAdapter {
     // Per-service caps, stated explicitly — see the single-app path for why.
     log({
       timestamp: new Date().toISOString(),
-      message: `Resource limits: ${describeResourceLimits(config.resources)}\n`,
+      message: `Resource limits: ${describeResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources))}\n`,
       level: "info",
     });
     // Say what sharing costs, in the build log, at the moment it's applied. A
@@ -6256,7 +6287,8 @@ export class DockerRuntime implements RuntimeAdapter {
       HostConfig: {
         RestartPolicy: restartPolicy,
         LogConfig: DEFAULT_CONTAINER_LOG_CONFIG,
-        ...dockerResourceLimits(config.resources),
+        ...dockerResourceLimits(await withSharedHostingCeiling(this.docker, config.projectId, config.resources)),
+        ...containerPidsLimit(), // Kovalio fork
         // GPU (compose `deploy.resources.reservations.devices` / `gpus` / `runtime: nvidia`).
         // Conditional spread: no GPU asked = no key sent, so a host without the nvidia
         // toolkit is never handed a request it would reject.

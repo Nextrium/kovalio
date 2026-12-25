@@ -49,13 +49,25 @@ select **Continue on GitHub**.
 
 Kovalio submits a private GitHub App manifest with these repository permissions:
 
-- **Contents:** read
 - **Metadata:** read
-- **Pull requests:** read
+- **Contents:** read and write
+- **Pull requests:** read and write
 - **Checks:** read and write
 - **Commit statuses:** read and write
+- **Actions:** read and write
+- **Workflows:** read and write
+- **Administration:** read and write
 
-It subscribes to `push`, `pull_request`, `check_run`, and installation lifecycle events. Review the values on
+Deploying a repository and push-to-deploy need only **Contents: read**, **Metadata: read**,
+**Pull requests: read**, **Checks** and **Commit statuses**. The rest serve optional features:
+Administration registers repository runners and deploy keys, Actions starts workflow runs, and the
+write access to Contents, Workflows and Pull requests is for jobs that Kovalio runs from your workflows.
+
+If you don't use those features, reduce the permissions in the App's settings on GitHub after you
+create it, or register the App yourself with the smaller set (see below). Limit the installation to
+the repositories you deploy.
+
+It subscribes to `push`, `pull_request`, `check_run`, `workflow_job`, `workflow_run`, and installation lifecycle events. Review the values on
 GitHub and create the App. GitHub returns the generated private key, client secret, and webhook secret once;
 the callback immediately encrypts them and never returns them to the dashboard.
 
@@ -86,8 +98,8 @@ GitHub web URL: https://github.acme.example
 GitHub API URL: https://github.acme.example/api/v3
 ```
 
-Configure the App itself with the Setup URL and Webhook URL displayed by Kovalio. Give it the same permissions
-and event subscriptions listed above, create a private key, and set a high-entropy webhook secret of at least
+Configure the App itself with the Setup URL and Webhook URL displayed by Kovalio. Give it the permissions
+and event subscriptions listed above for the features you use, create a private key, and set a high-entropy webhook secret of at least
 16 characters. Then provide:
 
 - a workspace label and numeric App ID;

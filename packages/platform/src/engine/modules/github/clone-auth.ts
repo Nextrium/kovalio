@@ -45,6 +45,7 @@ import type { AmbientGitVia, CommandExecutor } from "@repo/adapters";
 import { tokenFor, requireTokenFor, type TokenContext } from "./github.token";
 import { isPublicRepo } from "./github.http";
 import { getLocalGhToken, hasLocalGitIdentity } from "./github.local-auth";
+import { mayUseInstanceGitIdentity } from "./github-instance-access";
 import { resolveServerGitCredential } from "./server-github.service";
 import type { ExecutionContext as RequestContext } from "@repo/platform";
 import { resolveGitHubApiBaseUrl } from "./github-source.service";
@@ -113,7 +114,7 @@ async function resolveLocalCredential(
       ).catch((diagnosticFailure) => { observeCaughtError(diagnosticFailure, "platform/engine/modules/github/clone-auth"); return null; })
     : null;
   if (!customSource) {
-    const ghToken = await getLocalGhToken();
+    const ghToken = (await mayUseInstanceGitIdentity(ctx)) ? await getLocalGhToken() : null; // Kovalio fork
     if (ghToken) return { token: ghToken };
   }
   const r = await tokenFor(ctx, "local", {

@@ -13,7 +13,7 @@
 import { reportCaughtError as observeCaughtError } from "@repo/core/diagnostics";
 import { repos, type BackupDestination } from "@repo/db";
 import type { BackupDestinationStats, BackupDestinationHistory, ListBackupDestinationRunsInput } from "@repo/contracts";
-import { type DestinationKind, type BackupDestinationRow } from "@repo/adapters";
+import { sharedHostingEnabled, type DestinationKind, type BackupDestinationRow } from "@repo/adapters";
 import crypto from "node:crypto";
 import { encryptSecretField } from "@repo/platform/engine/lib/credential-encryption";
 import { assertResourceInOrg } from "@repo/platform/engine/lib/resource-access";
@@ -572,7 +572,7 @@ async function assertDestinationTargetPublic(input: {
   endpoint?: string | null;
   sshHost?: string | null;
 }): Promise<void> {
-  if (!env.CLOUD_MODE) return;
+  if (!env.CLOUD_MODE && !sharedHostingEnabled()) return; // Kovalio fork: shared servers too
   if (input.kind === "s3_compatible" && input.endpoint) {
     await assertPublicUrl(input.endpoint, { allowHttp: true });
   } else if (input.kind === "sftp" && input.sshHost) {

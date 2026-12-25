@@ -2,6 +2,7 @@ import { reportCaughtError as observeCaughtError, diagnostics as errorDiagnostic
 import { z } from "zod";
 import { createPrivateKey } from "crypto";
 import { assertCloudBillingEnvironment } from "./cloud-billing-env";
+import { placeholderSecretError } from "./placeholder-secrets";
 import { DEFAULT_ENCRYPTION_SECRET as DEFAULT_BETTER_AUTH_SECRET } from "@repo/db/encryption";
 import {
   runtimeTarget,
@@ -629,6 +630,11 @@ if (env.DEPLOY_MODE !== "desktop" && !env.INTERNAL_TOKEN) {
       `Set a 32+ byte random secret in the environment, or run the API in desktop mode.`,
   );
 }
+
+// Kovalio fork: the guards above let `.env.example`'s placeholders through on the
+// self-host default target. See placeholder-secrets.ts.
+const placeholderSecrets = placeholderSecretError(env);
+if (placeholderSecrets) throw new Error(placeholderSecrets);
 
 // ─── desktop must DECLARE its auth mode ───────────────────────────────────
 //

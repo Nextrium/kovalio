@@ -5,6 +5,10 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "exports": {
+    "./shared-hosting": {
+      "types": "./src/runtime/shared-hosting.ts",
+      "import": "./src/runtime/shared-hosting.ts"
+    },
     "./outbound-target": {
       "types": "./src/system/outbound-target.ts",
       "import": "./src/system/outbound-target.ts"

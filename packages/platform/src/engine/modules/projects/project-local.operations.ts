@@ -8,6 +8,7 @@ import { validateSourceDirectory } from "../../../source-files";
 import { assertNativeSourcePath } from "../../native/source-policy";
 import { env } from "../../config";
 import { authorization } from "../../lib/authorization";
+import { assertServerFolderAccess } from "../../lib/control-plane-host";
 import * as prepareService from "../deployments/prepare.service";
 import * as projectService from "./project.service";
 
@@ -15,8 +16,9 @@ function requireLocalProjects() {
   if (env.CLOUD_MODE) throw new NotFoundError("Operation");
 }
 
-async function localDirectory(path: string): Promise<string> {
+async function localDirectory(ctx: ExecutionContext, path: string): Promise<string> {
   requireLocalProjects();
+  await assertServerFolderAccess(ctx); // Kovalio fork
   const info = await stat(path).catch((diagnosticFailure) => { observeCaughtError(diagnosticFailure, "platform/engine/modules/projects/project-local.operations"); return null; });
   if (!info) throw new NotFoundError("Directory");
   if (!info.isDirectory()) throw new AppError("Path is not a directory", 400, "INVALID_SOURCE_PATH");
@@ -28,13 +30,13 @@ async function localDirectory(path: string): Promise<string> {
 /** Preserve scanner metadata and use the same creation policy/atomic token grant as projects.create. */
 export function createProjectLocalDependencies(create: (ctx: ExecutionContext, input: EnsureProjectInput) => Promise<unknown>): NonNullable<ProjectDependencies["local"]> {
   return {
-    async scan(_ctx, input) {
-      const directory = await localDirectory(input.path);
+    async scan(ctx, input) {
+      const directory = await localDirectory(ctx, input.path);
       const info = await prepareService.resolveProjectInfo({ source: "local", path: directory });
       return { success: true, path: input.path, ...prepareService.projectInfoToScanResponse(info, input) };
     },
     async import(ctx, input) {
-      const body = { ...input, localPath: await localDirectory(input.localPath) };
+      const body = { ...input, localPath: await localDirectory(ctx, input.localPath) };
       // Retain all inferred Compose, monorepo, routing and build fields from the HTTP import.
       const info = await prepareService.resolveProjectInfo({ source: "local", path: body.localPath, composePath: body.composePath });
       const project = await create(ctx, {

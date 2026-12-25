@@ -18,6 +18,7 @@ export async function enqueueActionWebhook(
   eventName: string,
   value: unknown,
   delivery: string,
+  covers: (organizationId: string) => boolean = () => true,
 ): Promise<void> {
   if (
     !nativeJobsEnabled() ||
@@ -34,6 +35,7 @@ export async function enqueueActionWebhook(
   const [owner, repo] = repository.full_name.split("/");
   if (!owner || !repo) return;
   for (const workflow of await repos.actions.matchingWorkflows(owner, repo)) {
+    if (!covers(workflow.organizationId)) continue;
     const installation = await repos.gitInstallation.findByOrgAndOwner(
       workflow.organizationId,
       owner,

@@ -293,6 +293,10 @@ export async function provisionSelfAppEdge(
   if (!project) {
     return edgeStepFailed(progress, "route", "no_project");
   }
+  // Kovalio fork: an upgrade starts this API before the new dashboard container, so the
+  // boot pass saw no dashboard port. Look again, or the route would claim the port for
+  // the project while its dashboard service already holds it, and the step would fail.
+  if (project.activeDeploymentId) await linkSelfAppServices(projectId, project.activeDeploymentId);
   try {
     await reapplyProjectLiveRoutes(project, [], {
       isSelfApp: true,

@@ -14,8 +14,11 @@ export async function deploySourceWorkflow(ship: { projects: ProjectOperations; 
   const services = scan.services?.map(service => ({ ...service, commandArgv: service.commandArgv ?? undefined }));
   step("Creating project");
   const hasBuild = Boolean(scan.buildCommand) || runtimeNeedsInstall(scan.stack, scan.runtimeVersion, scan.installCommand), hasServer = scan.workloadType !== "worker" && Boolean(scan.startCommand);
+  // Kovalio fork: an explicit name wins. A detected name could match, and then
+  // overwrite, another project whose package.json carries the same name.
+  const projectName = (input.projectId ? scan.name || input.name : input.name || scan.name) || "app";
   const ensured = await ship.projects.ensure(parseInput(EnsureProjectBody, {
-    name: scan.name || input.name || "app", projectId: input.projectId, serverId,
+    name: projectName, projectId: input.projectId, serverId,
     deploymentEnvironment: input.environment,
     gitProvider: "upload", uploadSessionId: session.sessionId,
     framework: scan.stack, projectType: scan.projectType, packageManager: scan.packageManager,
@@ -31,6 +34,16 @@ export async function deploySourceWorkflow(ship: { projects: ProjectOperations; 
     monorepoApps: scan.monorepoApps, monorepoWorkspace: scan.monorepoWorkspace,
     composePath: scan.composePath, volumes: scan.volumes, routingConfig: scan.routing,
   }));
+  // Kovalio fork: domains declared in kovalio.json apply to a new project only, so
+  // a redeploy never replaces the ones managed in the dashboard.
+  const declared = (scan as { publicEndpoints?: unknown }).publicEndpoints;
+  if (ensured.created && Array.isArray(declared) && declared.length)
+    await ship.projects.ensure(parseInput(EnsureProjectBody, {
+      name: projectName, projectId: ensured.project_id,
+      // The server drops an endpoint that names neither a port nor a path.
+      publicEndpoints: declared.map(endpoint => endpoint.port || endpoint.targetPath ? endpoint
+        : { ...endpoint, ...(hasServer && scan.port ? { port: scan.port } : { targetPath: "/" }) }),
+    }));
   step("Deploying");
   const deployment = await ship.deployments.buildAccess(parseInput(BuildAccessBody, {
     projectId: ensured.project_id, uploadSessionId: session.sessionId,

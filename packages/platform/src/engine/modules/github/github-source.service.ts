@@ -398,13 +398,16 @@ export async function beginGitHubManifestFlow(
     expiresAt: new Date(Date.now() + SETUP_STATE_TTL_MS),
   });
 
-  const callback = `${githubSourceSetupUrl()}?flow=manifest&state=${encodeURIComponent(state)}`;
+  // Kovalio fork: GitHub rejects a manifest whose redirect_url carries a query
+  // string ("redirect_url must be a valid URL"). `state` rides on the form action
+  // instead, as GitHub documents; it comes back on the redirect beside `code`,
+  // which is how the callback page tells this flow apart. See FORK_PATCHES.md.
   return {
-    url: "https://github.com/settings/apps/new",
+    url: `https://github.com/settings/apps/new?state=${encodeURIComponent(state)}`,
     manifest: {
       name: manifestAppName(name),
       url: resolveDashboardPublicUrl(),
-      redirect_url: callback,
+      redirect_url: githubSourceSetupUrl(),
       setup_url: githubSourceSetupUrl(),
       setup_on_update: false,
       public: false,

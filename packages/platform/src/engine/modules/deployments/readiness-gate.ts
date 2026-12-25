@@ -41,10 +41,15 @@ function secondsToMs(seconds: number | undefined, fallbackMs: number): number {
 /** Resolve optional probes and the target's minimum startup verification. */
 export function resolveReadinessGate(
   config: KovalioReadiness | null | undefined,
-  options: { managedCloud?: boolean } = {},
+  options: {
+    managedCloud?: boolean;
+    /** Kovalio fork: a shared server always watches startup, like managed Cloud. */
+    sharedHosting?: boolean;
+  } = {},
 ): ResolvedReadinessGate {
   const probeEnabled = config?.enabled === true;
-  const stabilizationEnabled = options.managedCloud === true || config?.stabilization === true;
+  const alwaysWatched = options.managedCloud === true || options.sharedHosting === true;
+  const stabilizationEnabled = alwaysWatched || config?.stabilization === true;
   const onFailure = config?.onFailure === "fail" ? "fail" : "warn";
   const requestedWindow = secondsToMs(
     config?.stabilizationSeconds,
@@ -60,10 +65,10 @@ export function resolveReadinessGate(
     },
     stabilization: {
       enabled: stabilizationEnabled,
-      windowMs: options.managedCloud
+      windowMs: alwaysWatched
         ? Math.max(SYSTEM.DEPLOYMENTS.STABILIZE_WINDOW_MS, requestedWindow)
         : requestedWindow,
-      onFailure: options.managedCloud ? "fail" : onFailure,
+      onFailure: alwaysWatched ? "fail" : onFailure,
     },
     // "warn" unless the project explicitly asked for a veto. Defaulting to "fail"
     // here would quietly restore the old behaviour for anyone who enabled a probe

@@ -214,9 +214,11 @@ describe("GitHub blocked deployment redelivery (#847)", () => {
 
   it("records an unexpected handler exception as retryable instead of acknowledging success", async () => {
     const f = await fixture();
-    // Verification reads the project first; failure occurs inside the handler.
+    // Verification reads the project twice (its secret, then whose secret matched, a
+    // Kovalio fork check); failure occurs inside the handler.
     const lookup = vi
       .spyOn(repos.project, "findByGitRepo")
+      .mockResolvedValueOnce([f.project])
       .mockResolvedValueOnce([f.project])
       .mockRejectedValueOnce(new Error("storage unavailable"));
     const response = await f.send(f.deliveryId);

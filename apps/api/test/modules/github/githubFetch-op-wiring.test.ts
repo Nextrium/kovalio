@@ -28,6 +28,8 @@ const { tokenForSpy, ghFetchSpy, ghFetchPublicSpy, getLocalGhToken } = vi.hoiste
 }));
 
 // ── Neutralize github.auth.ts's static imports (keep the auth stack out) ──
+// Kovalio fork: act as the organization that owns the box.
+vi.mock("@repo/platform/engine/lib/control-plane-host", () => import("../../helpers/owns-control-plane-host"));
 vi.mock("@repo/db", () => ({ repos: {}, db: {}, schema: {}, eq: vi.fn(), and: vi.fn() }));
 vi.mock("better-auth/api", () => ({ APIError: class APIError extends Error {} }));
 vi.mock("@repo/platform/engine/config/env", () => ({ env: {} }));

@@ -99,6 +99,8 @@ vi.mock("@repo/platform/engine/modules/deployments/preflight", () => ({
 }));
 
 vi.mock("@repo/platform/engine/lib/cluster-deployment-target", () => ({ requireClusterDeploymentTarget }));
+// Kovalio fork: these cases cover an instance that can serve free subdomains (SaaS or Cloud-connected).
+vi.mock("@repo/platform/engine/lib/free-endpoint-default", () => ({ canDefaultFreeEndpoint: vi.fn(async () => true) }));
 
 vi.mock("@repo/platform/engine/modules/deployments/prepare.service", async (importOriginal) => ({
   ...(await importOriginal<
