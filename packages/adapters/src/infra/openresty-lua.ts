@@ -640,6 +640,9 @@ export const EDGE_MGMT_SERVER_BLOCK = `\
 server {
     listen 127.0.0.1:${OPENRESTY_MGMT_PORT};
 
+    # Kovalio fork: only a direct loopback caller is served.
+    if ($host !~ "^(127\\.0\\.0\\.1|localhost)$") { return 421; }
+
     # Long-running Lua content handlers need generous timeouts
     send_timeout          3600s;
     keepalive_timeout     3600s;

@@ -49,7 +49,7 @@ describe("shared deployment lifecycle", () => {
     vi.mocked(s.resources.list).mockResolvedValue({ summary, rows: s.rows.slice(0, 1), total: 41, page: 3, perPage: 20,
       projects: [{ id: "project-a", name: "Project A" }] });
     const result = await s.platform.deployments.list(s.ctx, { days: 30, page: 3, perPage: 20, status: "failed", search: "earlier commit" });
-    expect(s.resources.list).toHaveBeenCalledWith("org-a", { days: 30, page: 3, perPage: 20, status: "failed", search: "earlier commit" });
+    expect(s.resources.list).toHaveBeenCalledWith("org-a", { days: 30, page: 3, perPage: 20, status: "failed", search: "earlier commit" }, expect.objectContaining({ organizationId: "org-a" }));
     expect(result.data).toMatchObject({ summary, total: 41, page: 3, perPage: 20, projects: [{ id: "project-a", name: "Project A" }] });
   });
   it("confines reads and mutations to the fixed tenant before reaching the engine", async () => {

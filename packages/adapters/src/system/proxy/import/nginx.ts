@@ -21,6 +21,7 @@ import type { ImportedSite, ProxyScanResult } from "../../types";
 import { EDGE_HOST_PATHS, OPENRESTY_DEFAULT_PATHS } from "../../../infra/openresty-lua";
 import { containerCommand } from "../../edge-container-executor";
 import { detectEdgeContainer, resolveOurEdgeContainer } from "../detect";
+import { composeEdgeConfigDump } from "./compose-edge-inventory";
 import {
   collapseByHost,
   extractBlocks,
@@ -673,6 +674,9 @@ export async function scanKovalioEdgeStrict(
   // proxy serves a different route set on :80/:443.
   const detected = await detectEdgeContainer(executor);
   if (!detected) {
+    // Kovalio fork: the compose api has no Docker CLI; prove its edge over the socket. See FORK_PATCHES.md.
+    const composeDump = await composeEdgeConfigDump(executor, knownContainer);
+    if (composeDump !== null) return parseStrictEdgeConfig(composeDump);
     // A bare OpenResty host may have no usable Docker daemon at all. Its
     // resolved config is still authoritative and follows every include, so use
     // it before declaring the read inconclusive. A missing/failed dump is not

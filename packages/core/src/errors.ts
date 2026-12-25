@@ -15,7 +15,9 @@ export class AppError extends Error {
 
 export class NotFoundError extends AppError {
   constructor(resource: string, id?: string) {
-    super(id ? `${resource} '${id}' not found` : `${resource} not found`, 404, "NOT_FOUND");
+    // Kovalio fork: "*" is a whole area the caller's role cannot open, not a missing item.
+    const missing = id ? `${resource} '${id}' not found` : `${resource} not found`;
+    super(id === "*" ? `Your role has no ${resource.replaceAll("_", " ")} access in this workspace` : missing, 404, "NOT_FOUND");
     this.name = "NotFoundError";
   }
 }

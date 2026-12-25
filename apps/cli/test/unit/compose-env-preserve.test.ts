@@ -537,7 +537,8 @@ describe("resolveEnvConfig — bind interface (0.0.0.0 elimination)", () => {
   it("publishes on all interfaces when a public URL is configured (non-breaking remote default)", async () => {
     // A configured public URL is an explicit decision to be reachable off-host, so we
     // publish publicly rather than trap the box behind loopback with no domain served.
-    expect(resolveEnvConfig({}, { publicUrl: "https://x.example.com" }).bindAddr).toBe("0.0.0.0");
+    // Kovalio fork: a new https install stays on loopback (bind-default.fork.test.ts).
+    expect(resolveEnvConfig({}, { publicUrl: "http://192.0.2.10:3001" }).bindAddr).toBe("0.0.0.0");
     // Same when the URL was carried from a prior install rather than passed as a flag.
     expect(resolveEnvConfig({ KOVALIO_PUBLIC_URL: "https://x.example.com" }, {}).bindAddr).toBe(
       "0.0.0.0",
@@ -795,7 +796,7 @@ describe("compose port resolution", () => {
   });
 
   it("writes an explicit 0.0.0.0 to .env for a remote install (public URL set)", async () => {
-    await composeUp({ publicUrl: "https://remote.example.com" });
+    await composeUp({ publicUrl: "http://192.0.2.10:3001" });
     expect(writtenEnv().KOVALIO_BIND_ADDR).toBe("0.0.0.0");
   });
 });

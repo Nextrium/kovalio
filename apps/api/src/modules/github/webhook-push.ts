@@ -17,6 +17,7 @@ import {
   extractChangedFiles,
   routeServicesByChanges,
 } from "@repo/platform/engine/modules/github/webhook-changed-files";
+import { deliveryCovers } from "./webhook-tenant-scope";
 import { webhookActorCtx } from "./webhook-shared";
 import { resolveOrgOwner } from "@repo/platform/engine/lib/org-actor";
 import { notification } from "@repo/platform/engine/lib/notification-dispatcher";
@@ -75,6 +76,7 @@ function recordPushDelivery(
 export async function handlePush(
   payload: GitHubPushPayload,
   handledProjectIds: Set<string> = new Set(),
+  organizationIds?: string[],
 ): Promise<WebhookHandlerResult> {
   const owner = payload.repository?.owner?.login;
   const repo = payload.repository?.name;
@@ -105,6 +107,7 @@ export async function handlePush(
     commitSha,
     commitMessage: payload.head_commit?.message,
     payload,
+    organizationIds,
   }, handledProjectIds);
 }
 
@@ -118,6 +121,8 @@ interface BranchDeploymentTrigger {
   defaultBranch?: string | null;
   commitSha?: string;
   commitMessage?: string;
+  /** Kovalio fork: tenant boundary of the delivery. See webhook-tenant-scope.ts. */
+  organizationIds?: string[];
   /** Raw push payload — needed for smart per-service routing. */
   payload?: GitHubPushPayload;
 }
@@ -278,7 +283,8 @@ async function triggerBranchDeployments(
   handledProjectIds: Set<string>,
 ): Promise<WebhookHandlerResult> {
   // Dedup lives upstream now (delivery-id claim + commit-sha guard) — no Set here.
-  const projects = await repos.project.findByGitRepo(input.owner, input.repo);
+  const projects = (await repos.project.findByGitRepo(input.owner, input.repo))
+    .filter((p) => deliveryCovers(input.organizationIds, p.organizationId));
   const defaultBranch = await resolveDefaultBranch(input, projects);
   const branchProjects = projects.filter(
     (p) => p.autoDeploy && projectWebhookBranch(p, defaultBranch) === input.branch,
@@ -429,7 +435,8 @@ async function forwardPushToCloud(
   // Mirror projectWebhookBranch: "" means the repo's default branch, so resolve
   // it the same way the local filter does before comparing to the pushed branch.
   const bound = bindings.find(
-    (b) => (b.gitBranch?.trim() || defaultBranch?.trim() || null) === input.branch,
+    (b) => deliveryCovers(input.organizationIds, b.organizationId) &&
+      (b.gitBranch?.trim() || defaultBranch?.trim() || null) === input.branch,
   );
   if (bound) {
     organizationId = bound.organizationId;
@@ -441,6 +448,7 @@ async function forwardPushToCloud(
     const ownerKey = input.owner.toLowerCase();
     const repoKey = input.repo.toLowerCase();
     for (const orgId of orgIds) {
+      if (!deliveryCovers(input.organizationIds, orgId)) continue;
       const result = await fetchOrgCloudProjects(orgId).catch((diagnosticFailure) => { observeCaughtError(diagnosticFailure, "api/modules/github/webhook-push"); return null; });
       if (result?.state !== "merged") continue;
       const match = result.projects.find((p) => {

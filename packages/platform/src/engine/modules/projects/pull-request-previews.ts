@@ -276,7 +276,10 @@ export async function configurePreviews(
   return { settings: { ...settings, baseDomain } };
 }
 
-export async function enqueuePullRequestPreviews(payload: unknown) {
+export async function enqueuePullRequestPreviews(
+  payload: unknown,
+  covers: (organizationId: string) => boolean = () => true,
+) {
   const value = payload as { number?: number; repository?: { full_name?: string } };
   if (!Number.isSafeInteger(value.number) || value.number! < 1 || !value.repository?.full_name)
     return;
@@ -285,6 +288,7 @@ export async function enqueuePullRequestPreviews(payload: unknown) {
   for (const source of await repos.project.findByGitRepo(owner, repo)) {
     if (
       !source.previewSettings?.enabled ||
+      !covers(source.organizationId) ||
       source.deletedAt ||
       source.environmentType === "preview"
     )

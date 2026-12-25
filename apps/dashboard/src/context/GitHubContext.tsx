@@ -262,6 +262,9 @@ export function GitHubProvider({ children, initialData }: GitHubProviderProps) {
         // only surface ApiError-shaped failures here.
         if (isAbortError(err) || isNetworkError(err)) return;
         setState(EMPTY_STATE);
+        // Kovalio fork: a restricted member has no GitHub access in this workspace. That is
+        // their role, not a failure to report on every page.
+        if ((err as { status?: number } | null)?.status === 404) return;
         showToast(getApiErrorMessage(err, "Couldn't load GitHub data"), "error", "GitHub");
       } finally {
         if (request === refreshRequest.current) setLoading(false);

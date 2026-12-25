@@ -20,6 +20,7 @@ import { verifyHmacSha256 } from "@repo/platform/engine/modules/webhooks/webhook
 // verify() now collects ALL candidate secrets via collectDeliverySecrets below.
 import { handleInstallation } from "./webhook-installation";
 import { handlePush } from "./webhook-push";
+import { deliveryCovers, resolveDeliveryOrganizations } from "./webhook-tenant-scope";
 import { handleCheckRun } from "./webhook-check-run";
 import { collectGitHubSourceWebhookSecrets } from "@repo/platform/engine/modules/github/github-source.service";
 import type {
@@ -193,7 +194,10 @@ export const githubWebhookProvider: WebhookProvider = {
     const valid = candidates.some((secret) => verifyHmacSha256(payload, secret, signature));
     const appSecrets = [...sourceSecrets, ...(!customAppDelivery && env.GITHUB_WEBHOOK_SECRET ? [env.GITHUB_WEBHOOK_SECRET] : [])];
     const githubApp = valid && installationId !== undefined && appSecrets.some(secret => verifyHmacSha256(payload, secret, signature));
-    return valid ? { valid: true, ...(githubApp ? { githubApp: true } : {}) } : { valid: false, error: "Invalid signature" };
+    if (!valid) return { valid: false, error: "Invalid signature" };
+    // Kovalio fork: remember whose secret matched. See webhook-tenant-scope.ts.
+    const organizationIds = await resolveDeliveryOrganizations({ payload, signature, installationId, appId });
+    return { valid: true, ...(githubApp ? { githubApp: true } : {}), ...(organizationIds ? { organizationIds } : {}) };
   },
 
   async handle(payload: unknown, headers: Record<string, string>, verification?: WebhookVerifyResult): Promise<WebhookHandlerResult> {
@@ -212,7 +216,7 @@ export const githubWebhookProvider: WebhookProvider = {
     // Accept Actions work durably before the legacy deployment receipt claim.
     // A repeated delivery fills any interrupted fan-out without executing twice.
     if (verification?.githubApp && deliveryId)
-      await (await import("@repo/platform/engine/modules/actions/triggers")).enqueueActionWebhook(event, payload, deliveryId);
+      await (await import("@repo/platform/engine/modules/actions/triggers")).enqueueActionWebhook(event, payload, deliveryId, id => deliveryCovers(verification.organizationIds, id));
     let anchorId = "";
     const handledProjectIds = new Set<string>();
     if (deliveryId) {
@@ -235,13 +239,13 @@ export const githubWebhookProvider: WebhookProvider = {
           result = await handleInstallation(payload as GitHubInstallationPayload);
           break;
         case "push":
-          result = await handlePush(payload as GitHubPushPayload, handledProjectIds);
+          result = await handlePush(payload as GitHubPushPayload, handledProjectIds, verification?.organizationIds);
           break;
         case "check_run":
-          result = await handleCheckRun(payload as GitHubCheckRunPayload);
+          result = await handleCheckRun(payload as GitHubCheckRunPayload, verification?.organizationIds);
           break;
         case "pull_request":
-          await (await import("@repo/platform/engine/modules/projects/pull-request-previews")).enqueuePullRequestPreviews(payload);
+          await (await import("@repo/platform/engine/modules/projects/pull-request-previews")).enqueuePullRequestPreviews(payload, id => deliveryCovers(verification?.organizationIds, id));
           result = { success: true, event, message: "Pull request automation queued" };
           break;
         case "ping":

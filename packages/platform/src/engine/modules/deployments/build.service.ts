@@ -58,11 +58,13 @@ import {
 } from "@repo/core";
 import type { LogEntry, ResourceConfig } from "@repo/adapters";
 import { decodeResources } from "../../lib/resources";
+import { assertUploadedSourceAvailable } from "../../lib/uploaded-source";
 import { resolveEnvDirtyServiceIds } from "./env-drift";
 import { withProjectStateLock } from "../../lib/project-runtime-lock";
 import { resolveDeploymentEnvironment } from "./deployment-environment";
 import type { TBuildAccessBody } from "@repo/contracts";
 import { platform } from "../../lib/platform-config";
+import { canDefaultFreeEndpoint } from "../../lib/free-endpoint-default";
 import { decryptEnvMap, encrypt } from "../../lib/encryption";
 import { getCommitByRef, getLatestCommit, getRepository } from "../github/github.service";
 import { assertGitHubRepoAccess } from "../github/github-access";
@@ -1985,7 +1987,10 @@ export async function requestBuildAccess(
     // The route layer (project-route.service) also refuses to route one, but not
     // manufacturing the endpoint here keeps a portless deploy from ever synthesizing
     // a route it can't answer.
-    deploymentWorkload(project) !== "worker"
+    deploymentWorkload(project) !== "worker" &&
+    // Kovalio fork: only where a free subdomain can be served (SaaS, or Cloud
+    // connected). See free-endpoint-default.ts.
+    (await canDefaultFreeEndpoint(ctx.organizationId))
   ) {
     nextPublicEndpoints = [defaultFreeEndpoint(project)];
   }
@@ -2409,6 +2414,7 @@ export async function redeployBuildSession(
   const frozenMeta = oldDep.meta as DeploymentConfigSnapshot | null;
   const meta = frozenMeta ?? buildConfigSnapshot(project, resolvedBranch);
   const branch = meta.branch || resolvedBranch;
+  assertUploadedSourceAvailable(meta); // Kovalio fork
 
   // Resources are a RUNTIME knob, not part of the build identity, so they must be
   // re-read from the project on every redeploy. Freezing them meant a

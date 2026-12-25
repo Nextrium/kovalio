@@ -9,6 +9,7 @@ import {
 import type { ExecutionContext } from "../../../context";
 import { authorization } from "../../lib/authorization";
 import { audit } from "../../lib/audit-emitter";
+import { assertServerFolderAccess } from "../../lib/control-plane-host";
 import { assertNativeSourcePath } from "../../native/source-policy";
 import { refreshProjectFaviconIfStale } from "../../lib/favicon-detector";
 import { createProjectControls } from "./project-controls.operations";
@@ -20,7 +21,8 @@ import { subscribeProjectLogs, openProjectServerLogs } from "./project-logs.oper
 import { subscribeRoutingRetry } from "./project-routing-retry.operations";
 import { maybeCloudProjectRequest } from "../../lib/cloud/project-creation";
 
-async function checkSource(input: Partial<CreateProjectInput>) {
+async function checkSource(ctx: ExecutionContext, input: Partial<CreateProjectInput>) {
+  if (input.localPath) await assertServerFolderAccess(ctx); // Kovalio fork
   if (input.localPath && process.env.KOVALIO_NATIVE === "true")
     await assertNativeSourcePath(input.localPath);
   if (
@@ -51,7 +53,7 @@ const create = async (ctx: ExecutionContext, input: EnsureProjectInput) => {
   });
   if (cloud) return { ...cloud, source: "cloud" as const };
   const service = await import("./project.service");
-  await checkSource(input);
+  await checkSource(ctx, input);
   if (input.routeStrategy === undefined) {
     const { getRouteStrategy } = await import("../settings/settings.service");
     const preference = await getRouteStrategy(ctx.userId).catch((diagnosticFailure) => { observeCaughtError(diagnosticFailure, "platform/engine/modules/projects/project.operations"); return "auto" as const; });
@@ -79,7 +81,7 @@ export const projectDependencies: ProjectDependencies = {
     );
     if (cloud) return cloud;
     const service = await import("./project.service");
-    await checkSource(input);
+    await checkSource(ctx, input);
     return service.ensureProject(input, ctx.organizationId, ctx);
   },
   async get(ctx, id) {
@@ -90,7 +92,7 @@ export const projectDependencies: ProjectDependencies = {
   },
   async update(ctx, id, input) {
     const service = await import("./project.service");
-    await checkSource(input);
+    await checkSource(ctx, input);
     return service.updateProject(id, input, ctx.organizationId);
   },
   async list(ctx, input) {

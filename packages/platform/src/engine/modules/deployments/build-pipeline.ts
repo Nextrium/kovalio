@@ -65,6 +65,7 @@ import {
   ensureEdge,
   edgeProxyFor,
 } from "@repo/adapters";
+import { sharedHostingEnabled } from "@repo/adapters/shared-hosting"; // Kovalio fork
 import { platform } from "../../lib/platform-config";
 import { cloudDockerNeedsBuild, ensureCloudDockerWorkspace } from "../../lib/cloud-docker-workspace";
 import { assertCloudDeploymentLimits } from "../../lib/plan-guard";
@@ -179,6 +180,7 @@ import { serviceKind, type DeployableService } from "../../lib/deployable-servic
 import { resolveProjectRouteState } from "../domains/project-route.service";
 import { type DeploymentConfigSnapshot } from "./build.service";
 import { deploymentImagePullPolicy } from "./image-pull-policy";
+import { assertStoredFolderAllowed, permittedBuildStrategy } from "../../lib/control-plane-host";
 import * as settingsService from "../settings/settings.service";
 import {
   registerDeploymentExecution,
@@ -1035,11 +1037,13 @@ async function executeBuildAndDeploy(
     // authority (idempotent for an already-resolved value) instead of a hardcoded
     // "server" fallback that would override the stack default ("local"). Resolved
     // here, at the point of use, so every reader below sees one value.
-    const buildStrategy = await settingsService.resolveStrategy(
+    // Kovalio fork: only the box owner builds on, or reads folders of, this machine.
+    await assertStoredFolderAllowed(project, snapshot.localPath);
+    const buildStrategy = await permittedBuildStrategy(await settingsService.resolveStrategy(
       snapshot.framework,
       snapshot.buildStrategy,
       { deployTarget: snapshot.deployTarget },
-    );
+    ), project);
     // Written BACK, not just held locally. Without this the resolved value reached
     // only the readers in this function (clone planning), while `createBuildConfig`
     // further down copies `snapshot.buildStrategy` verbatim into the adapter's
@@ -2104,6 +2108,7 @@ async function executeServerDeploy(phase: DeployPhaseInputs, deployConfig: Deplo
   // including workers and private apps that have no public HTTP endpoint.
   const readinessGate = resolveReadinessGate(project.readiness, {
     managedCloud: phase.effectiveTarget === "cloud" && !isStaticFileServe,
+    sharedHosting: sharedHostingEnabled() && !isStaticFileServe,
   });
   // Failures the gate chose to WARN about (onFailure: "warn"), folded into the
   // deploy's action-required warning alongside routing issues.

@@ -8,6 +8,7 @@ import {
 import { posix } from "node:path";
 
 import { edgeBuildSpec } from "./edge-image";
+import { managedImageBuildExecutor } from "./managed-image-executor";
 import { mailBuildSpec } from "./mail-image";
 
 /**
@@ -49,11 +50,14 @@ export interface DeliverManagedImageOpts {
 export async function deliverManagedImage(
   opts: DeliverManagedImageOpts,
 ): Promise<{ delivered: boolean }> {
-  const { kind, image, targetExecutor, onLog } = opts;
+  const { kind, image, onLog } = opts;
   const spec = kind === "edge" ? edgeBuildSpec() : mailBuildSpec();
   // No checkout to build from → prod / compiled install. The adapters gate pulls the
   // published tag; this returns without touching any daemon.
   if (!spec) return { delivered: false };
+  // Kovalio fork: a non-root sudo login can't reach the docker socket unelevated.
+  // See managed-image-executor.ts.
+  const targetExecutor = await managedImageBuildExecutor(opts.targetExecutor);
 
   // (1) The content-derived tag is already present → the box is already on this exact
   // source. Skipping here keeps a per-reconcile deliver from re-shipping + rebuilding

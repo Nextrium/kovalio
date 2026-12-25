@@ -13,6 +13,7 @@ import { repos, type Deployment } from "@repo/db";
 import { NotFoundError, ForbiddenError, deploymentBelongsToProject, type DeploymentHistoryQuery } from "@repo/core";
 import type { LogEntry } from "@repo/adapters";
 import type { ExecutionContext as RequestContext } from "@repo/platform";
+import { listAuthorizedProjects } from "../../lib/authorized-projects";
 import {
   deploymentContainerIds,
   withDeploymentRuntime,
@@ -74,6 +75,7 @@ export async function assertGitHubAccessForDeployment(
 export async function listDeployments(
   organizationId: string,
   opts: DeploymentHistoryQuery & { projectId?: string },
+  ctx?: RequestContext,
 ) {
   if (opts.projectId) {
     const project = await repos.project.findById(opts.projectId);
@@ -99,9 +101,14 @@ export async function listDeployments(
   // No projectId — list scoped to active org. organizationId is required
   // on every authenticated route (the route-permission middleware
   // ensures it's set before this is reached).
-  const result = await repos.deployment.listByOrganization(organizationId, opts);
+  // Kovalio fork: a restricted caller sees only the projects they can read.
+  const readable = ctx && (ctx.tokenScope || ctx.role === "restricted")
+    ? new Set((await listAuthorizedProjects(ctx, organizationId)).map((project) => project.id))
+    : null;
+  const result = await repos.deployment.listByOrganization(organizationId, opts, readable ? [...readable] : undefined);
 
-  const projects = await repos.deployment.listHistoryProjects(organizationId);
+  const projects = (await repos.deployment.listHistoryProjects(organizationId))
+    .filter((project) => !readable || readable.has(project.id));
   const projectMap = new Map(projects.map((project) => [project.id, project]));
 
   const enriched = result.rows.map((d) => {

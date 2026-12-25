@@ -39,6 +39,8 @@ import {
   installFakeRunner,
   type SeededOwner,
 } from "../jobs/_harness";
+// Kovalio fork: a desktop install, where local folders belong to the user.
+vi.mock("@repo/platform/engine/lib/control-plane-host", () => import("../../helpers/owns-control-plane-host"));
 import { mintPatToken } from "@repo/platform/engine/lib/pat";
 import { decrypt } from "@repo/platform/engine/lib/encryption";
 import { cloudRuntimeTarget } from "@repo/platform/engine/config/env";

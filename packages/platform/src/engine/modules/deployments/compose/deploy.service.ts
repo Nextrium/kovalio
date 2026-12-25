@@ -79,6 +79,7 @@ import {
   type SslProvider,
   type SystemManager,
 } from "@repo/adapters";
+import { sharedHostingEnabled } from "@repo/adapters/shared-hosting"; // Kovalio fork
 import { decryptEnvMap, encrypt } from "../../../lib/encryption";
 import { isLoopbackHost, resolveServerHost } from "../../../lib/server-target";
 import { resolveEdgeTargetHost } from "../../../lib/edge-target";
@@ -1414,6 +1415,20 @@ async function deployComposeServicesUnlocked(
       const retainRunning = (outsideScope || isNewerThanRelease(service)) && namespaceAffected && live?.status === "running";
       if (retainRunning && !live?.imageId) throw new Error(`Cannot inspect the running image for ${service.name}; no service was activated.`);
       namespaceReplacementNames.add(service.name);
+      // Kovalio fork: refuse before anything is stopped. See shared-hosting.ts.
+      const shared = (value: string | null | undefined, field: "network_mode" | "pid") => {
+        const ref = composeNamespaceRef(value, field);
+        return ref?.kind === "container" ? `container:${ref.container}` : undefined;
+      };
+      const advanced = service.advanced as ComposeAdvanced | null;
+      await runtime.assertServiceAllowed({
+        projectId: project.id,
+        slug: project.slug,
+        ports: (service.ports as string[]) ?? [],
+        volumes: appRowVolumes(project, service),
+        namespaceVolumes: service.namespaceVolumes,
+        namespaces: { network: shared(advanced?.networkMode, "network_mode"), pid: shared(advanced?.pidMode, "pid") },
+      });
       candidates.push({ service, image: retainRunning ? live!.imageId! : image,
         requestedRef: retainRunning ? previous?.imageRef ?? image : image,
         retained: !!retainRunning || reusingBuild || isPreparedLocalImage(service, image, opts?.preparedLocalImages),
@@ -3396,7 +3411,7 @@ async function deployComposeServicesUnlocked(
             svc.id,
             resolveReadinessGate(
               (svc.advanced as ComposeAdvanced | null)?.readiness ?? project.readiness,
-              { managedCloud: cloudHosted },
+              { managedCloud: cloudHosted, sharedHosting: sharedHostingEnabled() },
             ),
           );
         }

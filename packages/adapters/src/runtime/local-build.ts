@@ -24,6 +24,7 @@ import {
   type BuildPipelineResult,
 } from "./build-pipeline";
 import { transferLocalDirectory } from "./transfer";
+import { assertHostProcessAllowed } from "./shared-hosting";
 
 const LOCAL_BUILD_DIR = "/tmp/kovalio/.builds";
 
@@ -60,6 +61,7 @@ export async function runLocalBuild(
   opts: LocalBuildOptions,
 ): Promise<BuildPipelineResult> {
   const { config, logger, abort } = opts;
+  assertHostProcessAllowed(config.projectId); // Kovalio fork
   const localExec = new LocalExecutor();
   const buildDir = `${LOCAL_BUILD_DIR}/${config.sessionId}`;
 

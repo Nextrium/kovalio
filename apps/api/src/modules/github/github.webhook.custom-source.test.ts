@@ -22,6 +22,8 @@ vi.mock("@repo/platform/engine/config/env", () => ({
 }));
 vi.mock("@repo/platform/engine/modules/github/github-source.service", () => ({
   collectGitHubSourceWebhookSecrets: h.collectSourceSecrets,
+  listGitHubSourcesForWebhook: async () => [{ organizationId: "org_1" }], // Kovalio fork
+  readGitHubSourceSecrets: () => ({ webhookSecret: "workspace-app-secret" }),
 }));
 vi.mock("./webhook-installation", () => ({ handleInstallation: vi.fn() }));
 vi.mock("./webhook-push", () => ({ handlePush: vi.fn() }));
@@ -49,7 +51,7 @@ describe("custom GitHub App webhook verification", () => {
         "x-github-event": "installation",
         "x-hub-signature-256": signature(payload, "workspace-app-secret"),
       }),
-    ).resolves.toEqual({ valid: true, githubApp: true });
+    ).resolves.toEqual({ valid: true, githubApp: true, organizationIds: ["org_1"] });
     expect(h.collectSourceSecrets).toHaveBeenCalledWith({
       installationId: 42,
       appId: 12345,

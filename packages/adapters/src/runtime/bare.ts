@@ -34,6 +34,8 @@ import type {
 
 import { LocalExecutor, wrapLocalBuildCommand } from "../system/executor";
 import { ensureOwnedDir } from "../system/elevated-executor";
+import { ensureBareHostDirs } from "./bare-host-dirs";
+import { assertHostProcessAllowed } from "./shared-hosting";
 import { execReliable } from "../system/remote-journal";
 import { STACKS, appVolumeTargets, buildOutputTransferExcludes, safeErrorMessage, missingOutputDirectoryMessage, packageManagerEnsureCommand, nodeBinPathExport, withTimeout, type StackId, type StackDefinition } from "@repo/core";
 import { checkToolchainForStack, installTools } from "../toolchain";
@@ -501,6 +503,7 @@ export class BareRuntime implements RuntimeAdapter {
 
   async build(config: BuildConfig, logger?: BuildLogger): Promise<BuildResult> {
     this.assertProject(config.projectId);
+    assertHostProcessAllowed(config.projectId); // Kovalio fork
     if (this.options.allowHostBuild === false && (config.buildStrategy === "local" || config.localPath)) {
       throw new HostBuildForbiddenError("Managed builds execute on the selected server; local control-plane sources are unavailable");
     }
@@ -558,6 +561,7 @@ export class BareRuntime implements RuntimeAdapter {
           }
         },
         transferOutput: async (buildDir) => {
+          await ensureBareHostDirs(this.executor, this.workDir); // Kovalio fork
           await this.executor.rm(remoteDir);
           await this.executor.mkdir(remoteDir);
 
@@ -657,6 +661,7 @@ export class BareRuntime implements RuntimeAdapter {
   ): Promise<BuildResult> {
     log.log("Build strategy: server (build on target)\n");
     const dir = this.buildDir(config.sessionId);
+    await ensureBareHostDirs(this.executor, this.workDir); // Kovalio fork: non-root logins
     await this.executor.rm(dir);
     await this.executor.mkdir(dir);
 
@@ -783,6 +788,7 @@ export class BareRuntime implements RuntimeAdapter {
 
   async deploy(config: DeployConfig, _onLog?: LogCallback): Promise<DeploymentResult> {
     this.assertProject(config.projectId);
+    if (!config.adopt) assertHostProcessAllowed(config.projectId); // Kovalio fork
     await this.options.beforeWork?.();
     // Adopt mode: attach to an already-running, externally-supervised process
     // (e.g. the Kovalio control plane launched by `kovalio up`). We never
@@ -903,6 +909,7 @@ export class BareRuntime implements RuntimeAdapter {
     opts?: ReleaseCommandOptions,
   ): Promise<void> {
     this.assertProject(config.projectId);
+    assertHostProcessAllowed(config.projectId); // Kovalio fork
     await this.options.beforeWork?.();
     const artifactPath = config.imageRef;
     if (!artifactPath) throw new Error("Release commands require a staged build artifact");

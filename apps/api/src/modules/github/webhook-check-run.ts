@@ -5,6 +5,7 @@
 import { repos } from "@repo/db";
 import { triggerDeployment } from "@repo/platform/engine/modules/deployments/build.service";
 import { webhookActorCtx } from "./webhook-shared";
+import { deliveryCovers } from "./webhook-tenant-scope";
 import { resolveOrgOwner } from "@repo/platform/engine/lib/org-actor";
 import type { WebhookHandlerResult } from "@repo/platform/engine/modules/webhooks/webhook.types";
 import type { GitHubCheckRunPayload } from "@repo/contracts";
@@ -16,6 +17,7 @@ import type { GitHubCheckRunPayload } from "@repo/contracts";
  * webhook secret for another repository never authorizes a cross-project run. */
 export async function handleCheckRun(
   payload: GitHubCheckRunPayload,
+  organizationIds?: string[],
 ): Promise<WebhookHandlerResult> {
   if (payload.action !== "rerequested") {
     return {
@@ -47,7 +49,7 @@ export async function handleCheckRun(
   const repoMatches = (owner: string | null, repo: string | null) =>
     owner?.toLowerCase() === payload.repository?.owner?.login?.toLowerCase() &&
     repo?.toLowerCase() === payload.repository?.name?.toLowerCase();
-  if (!project || project.organizationId !== dep.organizationId || project.gitProvider !== "github" || project.deletedAt || project.deletionInProgress ||
+  if (!project || !deliveryCovers(organizationIds, project.organizationId) || project.organizationId !== dep.organizationId || project.gitProvider !== "github" || project.deletedAt || project.deletionInProgress ||
       project.githubChecks?.enabled === false || !repoMatches(project.gitOwner, project.gitRepo) ||
       !dep.commitSha || dep.commitSha !== payload.check_run.head_sha ||
       (check && (!origin || !repoMatches(origin.owner, origin.repo))))

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getApiErrorMessage, githubApi } from "@/lib/api";
+import { isManifestCallback } from "@/lib/github-app-callback";
 import { storeGitHubConnectError } from "@/lib/github-connect-error";
 import { closeAuthWindowAfterSuccess } from "@/utils/authWindow";
 
@@ -26,19 +27,19 @@ export default function GitHubAppSetupCallback() {
 
     async function claim() {
       const query = new URLSearchParams(window.location.search);
-      const flow = query.get("flow");
       const code = query.get("code");
       const installationId = query.get("installation_id");
       const state = query.get("state");
       const setupAction = query.get("setup_action");
+      const isManifest = isManifestCallback(query);
 
-      if (!state || (flow === "manifest" ? !code : !installationId)) {
+      if (!state || (isManifest ? !code : !installationId)) {
         fail("GitHub did not return the required installation details. Start again from Settings.");
         return;
       }
 
       try {
-        if (flow === "manifest") {
+        if (isManifest) {
           const data = await githubApi.convertSourceManifest(state, code!);
           if (!data?.installUrl)
             throw new Error("GitHub App was created, but its install URL is missing.");

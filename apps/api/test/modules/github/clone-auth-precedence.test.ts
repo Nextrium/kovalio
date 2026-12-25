@@ -18,6 +18,8 @@ const {
   probeServerGitAccess: vi.fn(),
 }));
 
+// Kovalio fork: act as the organization that owns the box.
+vi.mock("@repo/platform/engine/lib/control-plane-host", () => import("../../helpers/owns-control-plane-host"));
 vi.mock("@repo/platform/engine/modules/github/github.token", () => ({ tokenFor, requireTokenFor }));
 vi.mock("@repo/platform/engine/modules/github/github.http", () => ({ isPublicRepo }));
 vi.mock("@repo/platform/engine/modules/github/server-github.service", () => ({ resolveServerGitCredential }));

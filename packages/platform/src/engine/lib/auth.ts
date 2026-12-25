@@ -7,6 +7,7 @@ import { bearer, mcp, emailOTP } from "better-auth/plugins";
 import { organization } from "better-auth/plugins/organization";
 import { db, getDriver, repos, schema, and, eq, gt } from "@repo/db";
 import { env, runtimeTarget, runtimeTargetId, trustedOrigins, localDashboardUrl } from "../config/env";
+import { publicUrlCookieAttributes } from "./cookie-security";
 import {
   resolveAuthBaseUrl,
   resolveDashboardPublicUrl,
@@ -353,6 +354,8 @@ export const auth = betterAuth({
     // everyone out once) and breaks the pre-TLS HTTP window. Preserve today's
     // exact behavior; secure-cookie hardening is a separate, deliberate change.
     ...(env.KOVALIO_PUBLIC_URL ? { useSecureCookies: false } : {}),
+    // Kovalio fork: Secure attribute on https without renaming the cookie. See FORK_PATCHES.md.
+    ...publicUrlCookieAttributes(env.KOVALIO_PUBLIC_URL),
     ...(sharedCookieDomain
       ? {
           crossSubDomainCookies: {

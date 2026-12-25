@@ -198,7 +198,8 @@ export class NohupSupervisor implements ProcessSupervisor {
     const signal = async (name: "TERM" | "KILL") => {
       const targets = running.filter(row => !ownsGroup || row.group !== pid).map(row => row.pid);
       if (ownsGroup && running.some(row => row.group === pid)) targets.unshift(-pid);
-      if (targets.length) await this.executor.exec(`kill -${name} -- ${targets.join(" ")} 2>/dev/null || true`);
+      // Kovalio fork: dash (sh on Debian and Ubuntu) rejects `kill -TERM -- -<group>`.
+      if (targets.length) await this.executor.exec(`kill -s ${name} -- ${targets.join(" ")} 2>/dev/null || true`);
     };
     const waitForExit = async (timeoutMs: number) => {
       const deadline = Date.now() + timeoutMs;

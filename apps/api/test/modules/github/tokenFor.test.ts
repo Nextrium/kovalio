@@ -32,6 +32,8 @@ const { envMock, findProjectById, findSettingsByUser, decrypt, ghAuth, canUseGit
     getLocalGhToken: vi.fn(),
   }));
 
+// Kovalio fork: act as the organization that owns the box.
+vi.mock("@repo/platform/engine/lib/control-plane-host", () => import("../../helpers/owns-control-plane-host"));
 vi.mock("@repo/platform/engine/config/env", () => ({ env: envMock }));
 vi.mock("@repo/db", () => ({
   repos: {

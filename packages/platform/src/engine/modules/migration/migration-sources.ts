@@ -5,6 +5,7 @@ import { repos } from "@repo/db";
 import type { MigrationSourceInput } from "@repo/contracts";
 import type { ExecutionContext } from "../../../context";
 import { authorization } from "../../lib/authorization";
+import { assertServerConnectionAllowed } from "../../lib/control-plane-host";
 import { audit, operationAuditContext } from "../../lib/audit-emitter";
 import { buildSshConfig, sshManager } from "../../lib/ssh-manager";
 import { encryptSecretField } from "../../lib/credential-encryption";
@@ -17,7 +18,8 @@ function sourceView(server: NonNullable<Awaited<ReturnType<typeof repos.server.g
 
 /** Same SSH adapter as connected servers; first successful authentication pins
  * the public host key. Saved sources check that key on every reconnect. */
-async function verifySource(input: MigrationSourceInput) {
+async function verifySource(ctx: ExecutionContext, input: MigrationSourceInput) {
+  await assertServerConnectionAllowed(ctx, input); // Kovalio fork
   assertSshSettings(input);
   const settings = {
     purpose: "migration_source",
@@ -56,13 +58,13 @@ export async function listMigrationSources(ctx: ExecutionContext) {
   return visible;
 }
 
-export async function testMigrationSource(input: MigrationSourceInput) {
-  const { hostKey } = await verifySource(input);
+export async function testMigrationSource(ctx: ExecutionContext, input: MigrationSourceInput) {
+  const { hostKey } = await verifySource(ctx, input);
   return { ok: true, message: "SSH connection verified", fingerprint: `SHA256:${createHash("sha256").update(Buffer.from(hostKey, "base64")).digest("base64").replace(/=+$/, "")}` };
 }
 
 export async function createMigrationSource(ctx: ExecutionContext, input: MigrationSourceInput) {
-  const { settings, hostKey } = await verifySource(input);
+  const { settings, hostKey } = await verifySource(ctx, input);
   const server = await repos.server.create({
     ...settings,
     purpose: "migration_source",

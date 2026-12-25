@@ -375,8 +375,12 @@ export function createDeploymentRepo(db: Database, encryption: ConfigurationEncr
     // is gone; access is org-only.
 
     /** Org-scoped list — every deployment for the active org. */
-    async listByOrganization(organizationId: string, opts?: DeploymentHistoryQuery) {
-      return listHistory(eq(deployment.organizationId, organizationId), { ...opts, perPage: opts?.perPage ?? 50 });
+    async listByOrganization(organizationId: string, opts?: DeploymentHistoryQuery, projectIds?: readonly string[]) {
+      const scope = and(
+        eq(deployment.organizationId, organizationId),
+        projectIds ? inArray(deployment.projectId, [...projectIds]) : undefined, // Kovalio fork
+      )!;
+      return listHistory(scope, { ...opts, perPage: opts?.perPage ?? 50 });
     },
 
     /** Options for the global history's project filter. Independent of the

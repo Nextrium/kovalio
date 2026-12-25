@@ -10,6 +10,7 @@ import { assertNativeSourcePath } from "../../native/source-policy";
 import { resolveProjectAuthority } from "../../lib/cloud/project-authority";
 import { cloudFetchAsOrgOwner } from "../../lib/cloud/transport";
 import { audit } from "../../lib/audit-emitter";
+import { assertServerFolderAccess } from "../../lib/control-plane-host";
 
 /** Validate the source and permission to include editable values in its scan. */
 async function preparationSource(ctx: ExecutionContext, body: PrepareDeploymentInput): Promise<Source> {
@@ -30,6 +31,7 @@ async function preparationSource(ctx: ExecutionContext, body: PrepareDeploymentI
   if (source === "local") {
     if (env.CLOUD_MODE) throw new AppError("Local projects are not available in cloud mode", 403);
     if (!body.path) throw new ValidationError("path is required");
+    await assertServerFolderAccess(ctx); // Kovalio fork
     const path = process.env.KOVALIO_NATIVE === "true" ? await assertNativeSourcePath(body.path) : body.path;
     return { source, path, composePath, env: envVars };
   }

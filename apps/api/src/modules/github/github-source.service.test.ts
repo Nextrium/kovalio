@@ -182,12 +182,10 @@ describe("workspace GitHub source service", () => {
   it("builds a state-bound GitHub manifest for workflows and repository runners", async () => {
     const result = await beginGitHubManifestFlow(ctx, { name: "Acme Production" });
 
-    expect(result.url).toBe("https://github.com/settings/apps/new");
+    expect(result.url).toMatch(/^https:\/\/github\.com\/settings\/apps\/new\?state=/);
     expect(result.manifest).toMatchObject({
       url: "https://ship.example",
-      redirect_url: expect.stringMatching(
-        /^https:\/\/ship\.example\/auth\/callback\/github-app\?flow=manifest&state=/,
-      ),
+      redirect_url: "https://ship.example/auth/callback/github-app",
       setup_url: "https://ship.example/auth/callback/github-app",
       public: false,
       request_oauth_on_install: false,

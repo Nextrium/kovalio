@@ -14,6 +14,7 @@
  * in the SSL status pill on the next read.
  */
 
+import { assertHostnameClaimAllowed } from "./hostname-claims";
 import { reportCaughtError as observeCaughtError, diagnostics as errorDiagnostics } from "@repo/core/diagnostics";
 import { findActiveDeployment } from "@repo/platform/engine/lib/active-deployment";
 import { repos, normalizeRoutingFields, type Domain, type Project } from "@repo/db";
@@ -199,6 +200,7 @@ export async function addDomain(
   if (!isValidCustomHostname(hostname)) {
     throw new ValidationError(`"${hostname}" is not a valid public hostname.`);
   }
+  await assertHostnameClaimAllowed(ctx, project!.id, hostname, data.externalIngress); // Kovalio fork
 
   // Redirect target: validated against THIS project's hostname set (plus the row
   // being added), so a redirect can only ever point at a hostname the project

@@ -22,6 +22,7 @@ import { repos } from "@repo/db";
 import { safeErrorMessage } from "@repo/core";
 import { audit, operationAuditContext } from "../../lib/audit-emitter";
 import { assertNativeSshSettings, assertServerExecution, requireSelfHostedServer } from "./server-access";
+import { assertServerConnectionAllowed } from "../../lib/control-plane-host";
 
 export const ALLOWED_COMPONENTS = new Set(SYSTEM_COMPONENTS.filter(component => component.installable).map(component => component.name));
 const REMOVABLE_COMPONENTS = new Set(Object.keys(COMPONENT_UNINSTALLERS));
@@ -146,6 +147,7 @@ export async function testConnection(ctx: ExecutionContext, body: CreateServerIn
     return failSystem({ error: "Insufficient permissions" }, 403);
   }
 
+  await assertServerConnectionAllowed(ctx, body); // Kovalio fork
   const result = await runEphemeralConnectionTest(body);
   if (result.ok) audit.recordAsync(operationAuditContext(ctx), { eventType: "server:write", resourceType: "server", resourceId: "*" });
   return result;
